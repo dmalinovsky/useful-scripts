@@ -19,6 +19,7 @@ PLAIN_FOOTNOTE_DEF_RE = re.compile(
 INLINE_REF_RE = re.compile(r"\[(\d+)\]")
 STANDALONE_SYS_RE = re.compile(r"^\[[^\[\]]+\]$")
 SCENE_BREAK_RE = re.compile(r"^\s*(?:\*{3,}|\*\s+\*\s+\*)\s*$")
+ELLIPSIS_BREAK_RE = re.compile(r"^\s*(?:…+|\.{3,})\s*$")
 
 FB2_NS = "http://www.gribuser.ru/xml/fictionbook/2.0"
 XLINK_NS = "http://www.w3.org/1999/xlink"
@@ -146,13 +147,16 @@ def build_fb2_xml(
             else:
                 body_lines.append(line)
 
+        while body_lines and ELLIPSIS_BREAK_RE.match(body_lines[-1]):
+            body_lines.pop()
+
         used_local_notes: set[str] = set()
         sec_lines = [
             f'<section id="{ch_id}">',
             f"<title><p>{escape(ch_title)}</p></title>",
         ]
         for line in body_lines:
-            if SCENE_BREAK_RE.match(line):
+            if SCENE_BREAK_RE.match(line) or ELLIPSIS_BREAK_RE.match(line):
                 subtitle_count += 1
                 sec_lines.append("<subtitle>* * *</subtitle>")
             elif STANDALONE_SYS_RE.match(line):
@@ -252,7 +256,7 @@ def validate_fb2(xml_bytes: bytes, expected_ch_ids: list[str], expected_notes: i
     leftover_breaks = [
         p.text
         for p in main_body.findall(".//fb:p", ns)
-        if p.text is not None and SCENE_BREAK_RE.match(p.text)
+        if p.text is not None and (SCENE_BREAK_RE.match(p.text) or ELLIPSIS_BREAK_RE.match(p.text))
     ]
     if leftover_breaks:
         raise ValueError(f"Leftover scene-break <p> elements: {leftover_breaks[:5]}")
